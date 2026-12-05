@@ -32,14 +32,14 @@ function extractJson(text) {
   return JSON.parse(cleaned);
 }
 
-async function callGemini(userPrompt) {
+async function callGemini(userPrompt, model = 'gemini-2.5-flash') {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
 
   const ai = new GoogleGenAI({ apiKey });
   const response = await withTimeout(
     ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model,
       contents: userPrompt,
       config: {
         systemInstruction: SYSTEM_PROMPT,
@@ -48,23 +48,23 @@ async function callGemini(userPrompt) {
       },
     }),
     12000,
-    'Gemini 2.5 Flash'
+    model
   );
 
   const raw = response.text;
-  if (!raw) throw new Error('Empty response from Gemini');
+  if (!raw) throw new Error(`Empty response from ${model}`);
   const parsed = DiagnosisOutputSchema.parse(extractJson(raw));
-  return { ...parsed, llmProvider: 'gemini-2.5-flash' };
+  return { ...parsed, llmProvider: model };
 }
 
-async function callGroq(userPrompt) {
+async function callGroq(userPrompt, model = 'llama-3.3-70b-versatile') {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY not configured');
 
   const { data } = await axios.post(
     'https://api.groq.com/openai/v1/chat/completions',
     {
-      model: 'llama-3.3-70b-versatile',
+      model,
       temperature: 0.15,
       response_format: { type: 'json_object' },
       messages: [
@@ -82,9 +82,9 @@ async function callGroq(userPrompt) {
   );
 
   const raw = data?.choices?.[0]?.message?.content;
-  if (!raw) throw new Error('Empty response from Groq');
+  if (!raw) throw new Error(`Empty response from Groq (${model})`);
   const parsed = DiagnosisOutputSchema.parse(extractJson(raw));
-  return { ...parsed, llmProvider: 'groq-llama-3.3-70b' };
+  return { ...parsed, llmProvider: `groq-${model}` };
 }
 
 export async function diagnoseWithFallback({ service, environment, errorMessage, compressedContext }) {
@@ -96,19 +96,22 @@ Compressed Stack Trace & Context:
 ${compressedContext}`;
 
   const warnings = [];
+  const chain = [
+    () => callGemini(userPrompt, 'gemini-3.1-flash-lite'),
+    () => callGemini(userPrompt, 'gemini-3-flash-preview'),
+    () => callGemini(userPrompt, 'gemini-2.5-flash-lite'),
+    () => callGroq(userPrompt, 'openai/gpt-oss-120b'),
+    () => callGroq(userPrompt, 'openai/gpt-oss-20b'),
+  ];
 
-  try {
-    const result = await callGemini(userPrompt);
-    return { diagnosis: result, warnings };
-  } catch (geminiErr) {
-    warnings.push(`Gemini primary failed (${geminiErr.message}); switching to Groq fallback.`);
+  for (const attempt of chain) {
+    try {
+      const result = await attempt();
+      return { diagnosis: result, warnings };
+    } catch (err) {
+      warnings.push(err.message);
+    }
   }
 
-  try {
-    const result = await callGroq(userPrompt);
-    return { diagnosis: result, warnings };
-  } catch (groqErr) {
-    warnings.push(`Groq fallback failed (${groqErr.message}).`);
-    throw new Error(`All LLM providers failed. ${warnings.join(' ')}`);
-  }
+  throw new Error(`All LLM providers failed: ${warnings.join(' | ')}`);
 }
