@@ -131,7 +131,7 @@ export function MissionControl({
 
   useEffect(() => {
     loadInitial();
-  }, [loadInitial]);
+  }, [loadInitial, user?.uid]);
 
   // 2-second polling ONLY while selected incident is actively processing
   useEffect(() => {
@@ -311,15 +311,6 @@ export function MissionControl({
 
           {/* Right Controls */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadInitial}
-              title="Refresh incidents"
-              className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-raised text-ink-muted hover:text-ink cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
-
             <button
               type="button"
               onClick={() => setWorkspaceOpen(true)}

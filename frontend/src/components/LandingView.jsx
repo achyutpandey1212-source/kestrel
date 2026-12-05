@@ -183,13 +183,15 @@ export function LandingView({
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="hidden h-10 items-center rounded-[10px] border border-line bg-surface/85 px-4 text-[14px] font-medium leading-none tracking-[-0.01em] text-ink-muted backdrop-blur-md card-elevated transition-colors duration-200 hover:text-ink sm:inline-flex cursor-pointer"
-            >
-              {user ? user.displayName || user.email?.split('@')[0] : 'Sign in'}
-            </button>
+            {!user && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="hidden h-10 items-center rounded-[10px] border border-line bg-surface/85 px-4 text-[14px] font-medium leading-none tracking-[-0.01em] text-ink-muted backdrop-blur-md card-elevated transition-colors duration-200 hover:text-ink sm:inline-flex cursor-pointer"
+              >
+                Sign in
+              </button>
+            )}
 
             <button
               type="button"

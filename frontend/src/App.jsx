@@ -6,6 +6,7 @@ import {
   toggleThemeWithWipe,
 } from './lib/theme';
 import { subscribeToAuth, logoutFirebase } from './lib/firebase';
+import { setApiUserId } from './api/client';
 
 const MissionControl = lazy(() =>
   import('./components/MissionControl').then((m) => ({ default: m.MissionControl }))
@@ -31,6 +32,7 @@ export default function App() {
   useEffect(() => {
     const unsub = subscribeToAuth((firebaseUser) => {
       setUser(firebaseUser);
+      setApiUserId(firebaseUser?.uid || null);
     });
     return unsub;
   }, []);
@@ -42,6 +44,8 @@ export default function App() {
   const handleLogout = async () => {
     await logoutFirebase();
     setUser(null);
+    setApiUserId(null);
+    setView('landing');
   };
 
   const handleEnterConsole = () => {
@@ -88,6 +92,7 @@ export default function App() {
             onClose={() => setAuthModalOpen(false)}
             onAuthenticated={(u) => {
               setUser(u);
+              setApiUserId(u?.uid || null);
               setView('console');
             }}
           />

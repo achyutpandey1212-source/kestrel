@@ -9,7 +9,9 @@ const router = Router();
 
 router.get('/', async (req, res, next) => {
   try {
-    const filter = req.query.status ? { status: req.query.status } : {};
+    const userId = req.headers['x-user-id'] || 'global';
+    const filter = { userId };
+    if (req.query.status) filter.status = req.query.status;
     const incidents = await Incident.find(filter).sort({ createdAt: -1 }).limit(50);
     res.json({ success: true, incidents });
   } catch (err) {
@@ -36,8 +38,9 @@ router.post('/simulate', async (req, res, next) => {
       return res.status(400).json({ success: false, error: parsed.error.flatten() });
     }
 
+    const userId = req.headers['x-user-id'] || 'global';
     const presetPayload = SIMULATOR_PRESETS[parsed.data.preset];
-    const { incident } = await ingestIncident(presetPayload, { bypassDedupe: true });
+    const { incident } = await ingestIncident(presetPayload, { bypassDedupe: true, userId });
     res.status(201).json({ success: true, incident });
   } catch (err) {
     next(err);

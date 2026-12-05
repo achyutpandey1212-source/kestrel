@@ -10,12 +10,13 @@ function computeFingerprint(service, errorMessage, stackTrace) {
     .digest('hex');
 }
 
-export async function ingestIncident(payload, { bypassDedupe = false } = {}) {
+export async function ingestIncident(payload, { bypassDedupe = false, userId = 'global' } = {}) {
   const fingerprint = computeFingerprint(payload.service, payload.errorMessage, payload.stackTrace);
 
   if (!bypassDedupe) {
     const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
     const existing = await Incident.findOne({
+      userId,
       fingerprint,
       status: { $in: ['INGESTED', 'COMPRESSING', 'DIAGNOSING', 'AWAITING_APPROVAL'] },
       createdAt: { $gte: fiveMinAgo },
@@ -27,6 +28,7 @@ export async function ingestIncident(payload, { bypassDedupe = false } = {}) {
   }
 
   const incident = await Incident.create({
+    userId,
     fingerprint,
     source: payload.source || 'custom',
     service: payload.service,

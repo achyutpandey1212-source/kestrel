@@ -11,7 +11,8 @@ router.post('/ingest', async (req, res, next) => {
       return res.status(400).json({ success: false, error: parsed.error.flatten() });
     }
 
-    const { incident, deduplicated } = await ingestIncident(parsed.data);
+    const userId = req.headers['x-user-id'] || 'global';
+    const { incident, deduplicated } = await ingestIncident(parsed.data, { userId });
     res.status(deduplicated ? 200 : 201).json({
       success: true,
       deduplicated,

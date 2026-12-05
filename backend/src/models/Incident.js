@@ -18,6 +18,7 @@ const traceLogSchema = new mongoose.Schema(
 
 const incidentSchema = new mongoose.Schema(
   {
+    userId: { type: String, default: 'global', index: true },
     fingerprint: { type: String, index: true },
     source: {
       type: String,

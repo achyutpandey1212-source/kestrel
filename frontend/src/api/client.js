@@ -9,6 +9,14 @@ export const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+export function setApiUserId(uid) {
+  if (uid) {
+    api.defaults.headers.common['x-user-id'] = uid;
+  } else {
+    delete api.defaults.headers.common['x-user-id'];
+  }
+}
+
 export async function fetchHealth() {
   const { data } = await api.get('/health');
   return data;
