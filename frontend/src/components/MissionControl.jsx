@@ -30,6 +30,7 @@ import {
   ingestCustomWebhook,
   approveIncident,
   rejectIncident,
+  onWakeStateChange,
 } from '../api/client';
 
 gsap.registerPlugin(useGSAP);
@@ -101,6 +102,9 @@ export function MissionControl({
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [customWebhookOpen, setCustomWebhookOpen] = useState(false);
   const [bannerError, setBannerError] = useState('');
+  const [wakingUp, setWakingUp] = useState(false);
+
+  useEffect(() => onWakeStateChange(setWakingUp), []);
 
   const hitlRef = useRef(null);
 
@@ -342,7 +346,16 @@ export function MissionControl({
           </div>
         </header>
 
-        {bannerError && (
+        {wakingUp && (
+          <div className="flex items-center gap-3 border-b border-amber-400/30 bg-amber-500/10 px-6 py-2.5 text-[13px] text-amber-300">
+            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-amber-400" />
+            <span>
+              Backend runs on Render and is spinning up (takes ~20–40s). Your request is on hold and will run automatically once ready.
+            </span>
+          </div>
+        )}
+
+        {bannerError && !wakingUp && (
           <div className="flex items-center justify-between gap-3 border-b border-red-500/25 bg-red-500/10 px-6 py-2.5 text-[13px] text-red-300">
             <span className="inline-flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
