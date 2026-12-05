@@ -44,13 +44,21 @@ export default function App() {
     setUser(null);
   };
 
+  const handleEnterConsole = () => {
+    if (user) {
+      setView('console');
+    } else {
+      setAuthModalOpen(true);
+    }
+  };
+
   return (
     <>
       {view === 'landing' ? (
         <LandingView
           theme={theme}
           onToggleTheme={handleToggleTheme}
-          onEnterConsole={() => setView('console')}
+          onEnterConsole={handleEnterConsole}
           onOpenAuth={() => setAuthModalOpen(true)}
           user={user}
         />
@@ -82,7 +90,6 @@ export default function App() {
               setUser(u);
               setView('console');
             }}
-            onDemoEnter={() => setView('console')}
           />
         </Suspense>
       )}

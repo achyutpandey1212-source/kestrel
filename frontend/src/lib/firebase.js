@@ -5,6 +5,7 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInAnonymously,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
@@ -35,9 +36,18 @@ if (isFirebaseConfigured) {
   }
 }
 
+export async function loginAsGuest() {
+  if (!auth) {
+    // Local fallback when Firebase env vars aren't pasted yet
+    return { uid: 'guest-local', isAnonymous: true, displayName: 'Guest Engineer' };
+  }
+  const res = await signInAnonymously(auth);
+  return res.user;
+}
+
 export async function loginWithGoogle() {
   if (!auth || !googleProvider) {
-    throw new Error('Firebase keys are not set in frontend/.env yet. Use Instant Demo Access or add VITE_FIREBASE_* keys.');
+    throw new Error('Add VITE_FIREBASE_* keys in frontend/.env to enable Google login.');
   }
   const res = await signInWithPopup(auth, googleProvider);
   return res.user;
@@ -45,7 +55,7 @@ export async function loginWithGoogle() {
 
 export async function loginWithEmail(email, password, isSignUp = false) {
   if (!auth) {
-    throw new Error('Firebase keys are not set in frontend/.env yet. Use Instant Demo Access or add VITE_FIREBASE_* keys.');
+    throw new Error('Add VITE_FIREBASE_* keys in frontend/.env to enable Email login.');
   }
   const fn = isSignUp ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
   const res = await fn(auth, email, password);

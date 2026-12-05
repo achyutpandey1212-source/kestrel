@@ -1,4 +1,8 @@
+import dns from 'dns';
 import mongoose from 'mongoose';
+
+// Fix Windows / ISP DNS ECONNREFUSED on mongodb+srv:// SRV lookups
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 export async function connectDB() {
   const uri = process.env.MONGO_URI;

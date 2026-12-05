@@ -3,11 +3,12 @@ import { X, Zap, Mail, Lock } from 'lucide-react';
 import { KestrelLogo } from './KestrelLogo';
 import {
   isFirebaseConfigured,
+  loginAsGuest,
   loginWithGoogle,
   loginWithEmail,
 } from '../lib/firebase';
 
-export function AuthModal({ open, onClose, onAuthenticated, onDemoEnter }) {
+export function AuthModal({ open, onClose, onAuthenticated }) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -45,6 +46,20 @@ export function AuthModal({ open, onClose, onAuthenticated, onDemoEnter }) {
     }
   };
 
+  const handleGuest = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const user = await loginAsGuest();
+      onAuthenticated(user);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
       <div className="relative w-full max-w-[420px] rounded-3xl bg-surface p-6 ring-1 ring-line card-elevated">
@@ -66,17 +81,15 @@ export function AuthModal({ open, onClose, onAuthenticated, onDemoEnter }) {
           Authenticate with Firebase or jump straight into the live sandbox workspace.
         </p>
 
-        {/* Instant 1-Click Judge / Demo Access */}
+        {/* 1-Click Firebase Anonymous Guest Login */}
         <button
           type="button"
-          onClick={() => {
-            onDemoEnter();
-            onClose();
-          }}
-          className="btn-kestrel mt-5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-[14px] font-medium leading-none cursor-pointer"
+          disabled={loading}
+          onClick={handleGuest}
+          className="btn-kestrel mt-5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-[14px] font-medium leading-none disabled:opacity-50 cursor-pointer"
         >
           <Zap className="h-4 w-4" />
-          Instant Sandbox Access (No Login Required)
+          {loading ? 'Signing in...' : 'Continue as Guest (1-Click Firebase Auth)'}
         </button>
 
         <div className="my-5 flex items-center gap-3">
