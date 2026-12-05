@@ -124,7 +124,7 @@ export function MissionControl({
     } catch {
       setHealth({ ok: false, db: 'disconnected' });
       setBannerError(
-        'Backend API is offline at localhost:5000. Run `npm run dev` inside kestrel/backend with MONGO_URI and GEMINI_API_KEY configured.'
+        'Unable to reach Kestrel telemetry service. Please retry in a moment.'
       );
     }
   }, [selectedId]);
