@@ -1,0 +1,113 @@
+{
+  "name": "Kestrel — Stage 2 Gated Remediation (kestrel-execute)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "kestrel-execute",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-execute-trigger",
+      "name": "Webhook (kestrel-execute)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $json.body.githubRepo }}/issues",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.GITHUB_TOKEN }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: `[Kestrel] ${$json.body.title}`, body: `### Root Cause\\n${$json.body.rootCauseSummary}\\n\\n**Service:** \\`${$json.body.service}\\`\\n**File:** \\`${$json.body.affectedFile}:${$json.body.lineNumber}\\`\\n**Severity:** \\`${$json.body.severity}\\`\\n\\n### Proposed Fix Patch\\n\\`\\`\\`js\\n${$json.body.proposedFixCode}\\n\\`\\`\\`\\n\\n[View Full Agent Trace on Kestrel](${$json.body.dashboardUrl})` }) }}",
+        "options": {}
+      },
+      "id": "http-github-issue",
+      "name": "Create GitHub Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook (kestrel-execute)').item.json.body.discordWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ username: 'Kestrel SRE', embeds: [{ title: `✅ Fix Approved & Executed — ${$('Webhook (kestrel-execute)').item.json.body.title}`, description: `GitHub Issue Created: ${$json.html_url}`, color: 5763719 }] }) }}",
+        "options": {}
+      },
+      "id": "http-discord-resolved",
+      "name": "Notify Discord Resolved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, githubIssueUrl: $('Create GitHub Issue').item.json.html_url, githubIssueNumber: $('Create GitHub Issue').item.json.number }) }}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Kestrel Backend",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [980, 300]
+    }
+  ],
+  "connections": {
+    "Webhook (kestrel-execute)": {
+      "main": [
+        [
+          {
+            "node": "Create GitHub Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create GitHub Issue": {
+      "main": [
+        [
+          {
+            "node": "Notify Discord Resolved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Discord Resolved": {
+      "main": [
+        [
+          {
+            "node": "Respond to Kestrel Backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "kestrel-execute-v1"
+}
