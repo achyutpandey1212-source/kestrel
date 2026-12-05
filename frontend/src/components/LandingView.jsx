@@ -345,12 +345,12 @@ export function LandingView({
                     <div className="flex items-center justify-between rounded-lg bg-raised px-3 py-2">
                       <span className="inline-flex items-center gap-2 text-ink">
                         <Sparkles className="h-3.5 w-3.5 text-brand" />
-                        Gemini 2.5 Flash
+                        Gemini 3.1 Flash-Lite
                       </span>
                       <span className="text-emerald-400">Primary · 1.4s</span>
                     </div>
                     <div className="flex items-center justify-between rounded-lg border border-dashed border-edge px-3 py-2 text-ink-muted/70 transition-colors duration-300 group-hover:border-brand/50 group-hover:text-ink">
-                      <span>Groq Llama 3.3 70B</span>
+                      <span>Groq GPT-OSS-120B</span>
                       <span>Hot Standby · 0.6s</span>
                     </div>
                     <div className="pt-1 text-[11px] text-ink-faint">
@@ -505,7 +505,7 @@ export function LandingView({
 
           <div className="mx-auto mt-8 flex max-w-[1080px] flex-wrap items-center justify-between gap-4 px-2 font-mono text-[12px] text-ink-faint">
             <KestrelLogo size="md" showWordmark />
-            <span>LangGraph · Gemini 2.5 · Groq · n8n · MongoDB</span>
+            <span>LangGraph · Gemini 3.1 · Groq · n8n · MongoDB</span>
           </div>
         </footer>
       </div>
