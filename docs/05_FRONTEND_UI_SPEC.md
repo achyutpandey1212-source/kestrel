@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Visual System & Tokens (Derived from `06_DESIGN_SYSTEM.md`)
+## 1. Visual System & Tokens
 - **Framed Sheet Shell:** `p-2 bg-page` (`#050505` dark / `#262626` light) framing a `rounded-3xl` (`24px`) `bg-surface` (`#101010` dark / `#FFFFFF` light) container.
 - **Typography (Self-Hosted via Fontsource — Zero Layout Shift):**
   - **Display (`font-serif`):** `Fraunces Variable` (`font-weight: 300`, tight tracking `-0.06em` to `-0.08em`).
