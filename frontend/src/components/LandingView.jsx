@@ -34,19 +34,27 @@ function DotMatrixHorizon({ theme }) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const draw = () => {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let rafId = null;
+    let isVisible = true;
+    let dots = [];
+    let width = 0;
+    let height = 0;
+
+    const buildGrid = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, rect.width, rect.height);
+      width = rect.width;
+      height = rect.height;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const step = 10;
-      const cols = Math.floor(rect.width / step);
-      const rows = Math.floor(rect.height / step);
+      const step = 12;
+      const cols = Math.floor(width / step);
+      const rows = Math.floor(height / step);
+      dots = [];
 
-      // Deterministic pseudo-random so resize never flickers wildly
       let seed = 42;
       const rand = () => {
         seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -54,38 +62,101 @@ function DotMatrixHorizon({ theme }) {
       };
 
       for (let r = 0; r < rows; r++) {
-        const yRatio = r / rows; // denser toward bottom
+        const yRatio = (r + 1) / rows;
         for (let c = 0; c < cols; c++) {
-          const p = rand();
-          if (p > yRatio * 0.72) continue;
-
-          const isAccent = rand() < 0.14;
-          if (isAccent) {
-            ctx.fillStyle =
-              theme === 'dark'
-                ? `rgba(251, 122, 60, ${0.28 + yRatio * 0.45})`
-                : `rgba(194, 65, 12, ${0.25 + yRatio * 0.45})`;
-          } else {
-            ctx.fillStyle =
-              theme === 'dark'
-                ? `rgba(244, 244, 245, ${0.05 + yRatio * 0.14})`
-                : `rgba(15, 15, 15, ${0.06 + yRatio * 0.14})`;
-          }
-          ctx.fillRect(c * step + 4, r * step + 4, 2, 2);
+          if (rand() > yRatio * 0.85) continue;
+          dots.push({
+            x: c * step + 5,
+            y: r * step + 5,
+            yRatio,
+            phase: rand() * Math.PI * 2,
+            speed: 0.7 + rand() * 1.4,
+            accentBias: rand() < 0.22,
+          });
         }
       }
     };
 
-    draw();
-    window.addEventListener('resize', draw);
-    return () => window.removeEventListener('resize', draw);
+    const renderFrame = (now) => {
+      if (!isVisible) return;
+      const t = now * 0.001;
+      ctx.clearRect(0, 0, width, height);
+
+      // Two sweeping glow waves moving smoothly across the horizon
+      const wave1X = ((t * 110) % (width + 320)) - 160;
+      const wave2X = width - (((t * 75) % (width + 360)) - 180);
+
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i];
+        const dist1 = Math.abs(d.x - wave1X);
+        const dist2 = Math.abs(d.x - wave2X);
+        const waveBoost =
+          Math.max(0, 1 - dist1 / 170) * 0.85 + Math.max(0, 1 - dist2 / 140) * 0.55;
+        const pulse = (Math.sin(t * d.speed + d.phase) + 1) * 0.5;
+
+        const isLit = d.accentBias || waveBoost > 0.35;
+        const alpha = Math.min(
+          0.95,
+          (0.08 + d.yRatio * 0.2) + pulse * 0.22 + waveBoost * 0.55
+        );
+
+        if (isLit) {
+          ctx.fillStyle =
+            theme === 'dark'
+              ? `rgba(251, 122, 60, ${alpha})`
+              : `rgba(194, 65, 12, ${alpha})`;
+          if (waveBoost > 0.45) {
+            ctx.shadowColor = theme === 'dark' ? 'rgba(251,122,60,0.8)' : 'rgba(194,65,12,0.5)';
+            ctx.shadowBlur = 6;
+          } else {
+            ctx.shadowBlur = 0;
+          }
+        } else {
+          ctx.shadowBlur = 0;
+          ctx.fillStyle =
+            theme === 'dark'
+              ? `rgba(244, 244, 245, ${alpha * 0.55})`
+              : `rgba(15, 15, 15, ${alpha * 0.5})`;
+        }
+
+        const size = waveBoost > 0.4 ? 2.6 : 2;
+        ctx.fillRect(d.x, d.y, size, size);
+      }
+      ctx.shadowBlur = 0;
+
+      if (!prefersReduced) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+
+    buildGrid();
+    rafId = requestAnimationFrame(renderFrame);
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible && !prefersReduced) {
+          cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(renderFrame);
+        }
+      },
+      { threshold: 0 }
+    );
+    observer.observe(canvas);
+
+    window.addEventListener('resize', buildGrid);
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+      window.removeEventListener('resize', buildGrid);
+    };
   }, [theme]);
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 bottom-0 h-32 w-full opacity-90"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-36 w-full"
     />
   );
 }
@@ -282,125 +353,120 @@ export function LandingView({
           <DotMatrixHorizon theme={theme} />
         </section>
 
-        {/* SECTION 2: Architecture Micro-Simulations (3-Card Grid) */}
-        <section id="architecture" className="px-6 py-16 sm:px-9 sm:py-24">
+        {/* SECTION 2: Architecture Micro-Simulations (3-Card Editorial Grid) */}
+        <section id="architecture" className="px-6 py-20 sm:px-9 sm:py-28">
           <div className="mx-auto max-w-[1112px]">
-            <h2 className="max-w-[18ch] font-serif text-[clamp(1.85rem,4vw,3.35rem)] font-light leading-[1.06] tracking-[-0.06em] text-ink">
+            <h2 className="max-w-[18ch] font-serif text-[clamp(2rem,4.4vw,3.6rem)] font-light leading-[1.04] tracking-[-0.06em] text-ink">
               Engineered to never hallucinate on prod.
             </h2>
-            <p className="mt-3 max-w-[54ch] text-[15.5px] leading-[1.55] tracking-[-0.01em] text-ink-muted/60">
+            <p className="mt-4 max-w-[52ch] text-[16px] leading-[1.55] tracking-[-0.015em] text-ink-muted/60">
               Every crash runs through a deterministic four-node LangGraph state machine with
               automatic model failover and a hard approval lock.
             </p>
 
-            <div className="mt-10 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
               {/* Card 1: Context Compression */}
-              <div className="group flex flex-col justify-between rounded-[14px] bg-raised p-5 ring-1 ring-edge transition-shadow duration-300 hover:shadow-[0_18px_40px_-24px_rgba(0,0,0,0.45)]">
-                <div>
-                  <div className="flex items-center justify-between font-mono text-[12px] text-ink-faint">
-                    <span>Node 01 · Context Trimmer</span>
-                    <span className="text-emerald-500">-73% noise</span>
-                  </div>
+              <div className="group relative flex min-h-[370px] flex-col justify-between overflow-hidden rounded-[18px] bg-raised p-6 ring-1 ring-edge transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_48px_-24px_rgba(0,0,0,0.65)]">
+                <div className="flex items-center justify-between font-mono text-[11.5px] text-ink-faint">
+                  <span>01 · Context Trimmer</span>
+                  <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-emerald-400">
+                    -73% noise
+                  </span>
+                </div>
 
-                  {/* Micro-simulation visual */}
-                  <div className="mt-5 rounded-xl border border-line bg-surface p-3.5 font-mono text-[11.5px] leading-[1.55]">
-                    <div className="text-red-400">
-                      TypeError: Cannot read &apos;id&apos; of undefined
-                    </div>
-                    <div className="mt-1 text-ink">
-                      → src/controllers/checkout.js:42:34
-                    </div>
-                    <div className="mt-1.5 line-through text-ink-muted/30 transition-opacity duration-300 group-hover:opacity-20">
-                      at Layer.handle (node_modules/express/...)
-                    </div>
-                    <div className="line-through text-ink-muted/30 transition-opacity duration-300 group-hover:opacity-20">
-                      at processTicksAndRejections (node:internal/...)
-                    </div>
-                    <div className="mt-2 inline-block rounded bg-emerald-500/10 px-2 py-0.5 text-[10.5px] text-emerald-400">
-                      + git commit diff a4f91c2 attached
-                    </div>
+                {/* Clean Focal Visual */}
+                <div className="my-7 flex flex-col items-center justify-center rounded-2xl border border-line/80 bg-surface/90 px-5 py-7 text-center">
+                  <div className="font-serif text-[44px] font-light leading-none tracking-[-0.06em] text-ink">
+                    250
+                    <span className="ml-1.5 font-mono text-[13px] tracking-normal text-ink-faint">
+                      / 804 chars
+                    </span>
+                  </div>
+                  <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-raised">
+                    <div className="h-full w-[28%] rounded-full bg-gradient-to-r from-brand to-emerald-400 transition-all duration-500 group-hover:w-[73%]" />
+                  </div>
+                  <div className="mt-3 font-mono text-[11px] text-ink-muted/70">
+                    checkout.js:42 · commit diff attached
                   </div>
                 </div>
 
-                <div className="mt-6">
-                  <h3 className="text-[18px] font-medium leading-[1.2] tracking-[-0.025em] text-ink">
-                    Signal-Only Stack Compression
+                <div>
+                  <h3 className="text-[19px] font-medium leading-[1.2] tracking-[-0.025em] text-ink">
+                    Signal-Only Compression
                   </h3>
-                  <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted/65">
-                    Strips framework frames and attaches the exact recent GitHub commit diff so
-                    diagnosis finishes in seconds instead of burning tokens.
+                  <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted/60">
+                    Strips framework noise and attaches the exact recent commit diff so diagnosis
+                    finishes in seconds.
                   </p>
                 </div>
               </div>
 
               {/* Card 2: Dual-LLM Failover */}
-              <div className="group flex flex-col justify-between rounded-[14px] bg-raised p-5 ring-1 ring-edge transition-shadow duration-300 hover:shadow-[0_18px_40px_-24px_rgba(0,0,0,0.45)]">
-                <div>
-                  <div className="flex items-center justify-between font-mono text-[12px] text-ink-faint">
-                    <span>Node 02 · Root-Cause Brain</span>
-                    <span className="text-brand">94% confidence</span>
-                  </div>
+              <div className="group relative flex min-h-[370px] flex-col justify-between overflow-hidden rounded-[18px] bg-raised p-6 ring-1 ring-edge transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_48px_-24px_rgba(0,0,0,0.65)]">
+                <div className="flex items-center justify-between font-mono text-[11.5px] text-ink-faint">
+                  <span>02 · Root-Cause Brain</span>
+                  <span className="rounded-full bg-brand/10 px-2 py-0.5 text-brand">
+                    5-Model Chain
+                  </span>
+                </div>
 
-                  <div className="mt-5 space-y-2 rounded-xl border border-line bg-surface p-3.5 font-mono text-[11.5px]">
-                    <div className="flex items-center justify-between rounded-lg bg-raised px-3 py-2">
-                      <span className="inline-flex items-center gap-2 text-ink">
-                        <Sparkles className="h-3.5 w-3.5 text-brand" />
-                        Gemini 3.1 Flash-Lite
-                      </span>
-                      <span className="text-emerald-400">Primary · 1.4s</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded-lg border border-dashed border-edge px-3 py-2 text-ink-muted/70 transition-colors duration-300 group-hover:border-brand/50 group-hover:text-ink">
-                      <span>Groq GPT-OSS-120B</span>
-                      <span>Hot Standby · 0.6s</span>
-                    </div>
-                    <div className="pt-1 text-[11px] text-ink-faint">
-                      Zod-enforced JSON schema · zero malformed patches
-                    </div>
+                {/* Clean Focal Visual */}
+                <div className="my-7 flex flex-col gap-2.5 rounded-2xl border border-line/80 bg-surface/90 p-4">
+                  <div className="flex items-center justify-between rounded-xl bg-raised px-3.5 py-2.5 font-mono text-[12px]">
+                    <span className="inline-flex items-center gap-2 text-ink">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      Gemini 3.1 Flash-Lite
+                    </span>
+                    <span className="text-emerald-400">1.4s</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl border border-dashed border-edge px-3.5 py-2.5 font-mono text-[12px] text-ink-muted/65 transition-colors duration-300 group-hover:border-brand/50 group-hover:text-ink">
+                    <span className="inline-flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-brand/70" />
+                      Groq GPT-OSS-120B
+                    </span>
+                    <span>Standby</span>
                   </div>
                 </div>
 
-                <div className="mt-6">
-                  <h3 className="text-[18px] font-medium leading-[1.2] tracking-[-0.025em] text-ink">
-                    Dual-Model Hot Failover
+                <div>
+                  <h3 className="text-[19px] font-medium leading-[1.2] tracking-[-0.025em] text-ink">
+                    Zero-Drop Hot Failover
                   </h3>
-                  <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted/65">
-                    If the primary model hits a rate limit during an outage spike, Kestrel switches
-                    to Groq automatically without dropping the incident.
+                  <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted/60">
+                    If a primary model hits a 503 spike during an outage, Kestrel fails over
+                    instantly with Zod-enforced JSON.
                   </p>
                 </div>
               </div>
 
-              {/* Card 3: Gated Remediation */}
-              <div className="group flex flex-col justify-between rounded-[14px] bg-raised p-5 ring-1 ring-edge transition-shadow duration-300 hover:shadow-[0_18px_40px_-24px_rgba(0,0,0,0.45)]">
-                <div>
-                  <div className="flex items-center justify-between font-mono text-[12px] text-ink-faint">
-                    <span>Nodes 03–04 · HITL + n8n</span>
-                    <span className="text-amber-400">Gated</span>
-                  </div>
+              {/* Card 3: Human-Gated Execution */}
+              <div className="group relative flex min-h-[370px] flex-col justify-between overflow-hidden rounded-[18px] bg-raised p-6 ring-1 ring-edge transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_48px_-24px_rgba(0,0,0,0.65)]">
+                <div className="flex items-center justify-between font-mono text-[11.5px] text-ink-faint">
+                  <span>03 · HITL + n8n</span>
+                  <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-amber-400">
+                    Gated
+                  </span>
+                </div>
 
-                  <div className="mt-5 rounded-xl border border-line bg-surface p-3.5 font-mono text-[11.5px]">
-                    <div className="flex items-center justify-between text-amber-400">
-                      <span>⏸ Paused at Approval Gate</span>
-                      <span>Discord alerted</span>
-                    </div>
-                    <div className="my-2.5 h-4 w-px ml-3 border-l border-dashed border-edge" />
-                    <div className="flex items-center justify-between rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-400 transition-transform duration-300 group-hover:translate-x-0.5">
-                      <span className="inline-flex items-center gap-1.5">
-                        <GitPullRequest className="h-3.5 w-3.5" />
-                        GitHub Issue #142 opened
-                      </span>
-                      <span>n8n ✓</span>
-                    </div>
+                {/* Clean Focal Visual */}
+                <div className="my-7 flex flex-col items-center justify-center rounded-2xl border border-line/80 bg-surface/90 px-5 py-6">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/10 text-amber-400 shadow-[0_0_24px_-4px_rgba(245,158,11,0.35)] transition-transform duration-300 group-hover:scale-105">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div className="my-2.5 h-5 w-px border-l border-dashed border-edge" />
+                  <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11.5px] text-emerald-400">
+                    <GitPullRequest className="h-3.5 w-3.5" />
+                    GitHub Issue #1 · n8n
                   </div>
                 </div>
 
-                <div className="mt-6">
-                  <h3 className="text-[18px] font-medium leading-[1.2] tracking-[-0.025em] text-ink">
+                <div>
+                  <h3 className="text-[19px] font-medium leading-[1.2] tracking-[-0.025em] text-ink">
                     Human-in-the-Loop Lock
                   </h3>
-                  <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted/65">
-                    Discord gets the root cause immediately, while GitHub patch issues fire via n8n
-                    only after an engineer clicks Approve.
+                  <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted/60">
+                    Discord gets the root cause immediately, while GitHub patch issues fire only
+                    after an engineer clicks Approve.
                   </p>
                 </div>
               </div>
@@ -408,67 +474,79 @@ export function LandingView({
           </div>
         </section>
 
-        {/* SECTION 3: Hormozi Before vs. Kestrel Timeline */}
-        <section id="contrast" className="px-6 py-16 sm:px-9 sm:py-20">
+        {/* SECTION 3: Hormozi Before vs. Kestrel Editorial Ledger */}
+        <section id="contrast" className="px-6 py-20 sm:px-9 sm:py-24">
           <div className="mx-auto max-w-[1112px]">
-            <h2 className="font-serif text-[clamp(1.75rem,3.4vw,2.75rem)] font-light leading-[1.12] tracking-[-0.06em] text-ink">
+            <h2 className="max-w-[20ch] font-serif text-[clamp(1.85rem,3.6vw,3rem)] font-light leading-[1.08] tracking-[-0.06em] text-ink">
               What changes the night you connect Kestrel.
             </h2>
 
-            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2">
               {/* Old Way */}
-              <div className="rounded-2xl border border-dashed border-edge p-6">
-                <div className="font-mono text-[12px] text-red-400">
-                  Without Kestrel · ~47 minutes lost
+              <div className="flex flex-col justify-between rounded-3xl border border-dashed border-edge bg-surface p-7 sm:p-8">
+                <div>
+                  <div className="flex items-baseline justify-between border-b border-line pb-5">
+                    <span className="font-mono text-[12px] text-ink-faint">Without Kestrel</span>
+                    <span className="font-serif text-[36px] font-light leading-none tracking-[-0.06em] text-ink-muted/50">
+                      47 min
+                    </span>
+                  </div>
+
+                  <div className="mt-6 divide-y divide-line/60 text-[14.5px] leading-[1.55] text-ink-muted/60">
+                    <div className="flex gap-4 py-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-ink-faint">02:04</span>
+                      <span>Raw 500 webhook fires with 90 lines of Express stack frames.</span>
+                    </div>
+                    <div className="flex gap-4 py-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-ink-faint">02:16</span>
+                      <span>Manual git blame across repos to find the last deploy.</span>
+                    </div>
+                    <div className="flex gap-4 py-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-ink-faint">02:34</span>
+                      <span>Copy-pasting logs into chat and drafting a bug ticket by hand.</span>
+                    </div>
+                    <div className="flex gap-4 pt-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-ink-faint">02:51</span>
+                      <span>Team sees the root cause after users already hit errors.</span>
+                    </div>
+                  </div>
                 </div>
-                <ul className="mt-5 space-y-3.5 text-[14.5px] leading-[1.55] text-ink-muted/65">
-                  <li>02:04 AM — Pager buzzes with a raw 500 webhook and 90 lines of Express frames.</li>
-                  <li>02:16 AM — Half-awake git blame across three repositories to see who deployed last.</li>
-                  <li>02:34 AM — Copy-pasting logs into a chat window and writing a bug ticket by hand.</li>
-                  <li>02:51 AM — Team finally sees what broke in Discord after customers already churned.</li>
-                </ul>
               </div>
 
               {/* Kestrel Way */}
-              <div className="relative rounded-2xl bg-raised p-6 ring-1 ring-edge">
-                <div className="font-mono text-[12px] text-emerald-400">
-                  With Kestrel · 18 seconds end-to-end
-                </div>
-                <div className="relative mt-5">
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-3 left-[9px] top-3 w-px"
-                    style={{
-                      backgroundImage:
-                        'repeating-linear-gradient(rgba(251,122,60,0.45) 0px, rgba(251,122,60,0.45) 5px, transparent 5px, transparent 10px)',
-                    }}
-                  />
-                  <ol className="space-y-3.5 text-[14.5px] leading-[1.55] text-ink">
-                    <li className="flex items-start gap-3">
-                      <CheckCircle2 className="mt-1 h-[18px] w-[18px] shrink-0 text-brand" />
-                      <span>
-                        <strong className="font-medium">0.2s:</strong> Webhook normalized &amp; deduplicated via SHA-256 fingerprint.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <CheckCircle2 className="mt-1 h-[18px] w-[18px] shrink-0 text-brand" />
-                      <span>
-                        <strong className="font-medium">1.8s:</strong> Stack trace compressed &amp; exact broken file + line isolated.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <CheckCircle2 className="mt-1 h-[18px] w-[18px] shrink-0 text-brand" />
-                      <span>
-                        <strong className="font-medium">4.4s:</strong> Drop-in patch generated &amp; Discord embed delivered via n8n.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <CheckCircle2 className="mt-1 h-[18px] w-[18px] shrink-0 text-emerald-400" />
-                      <span>
-                        <strong className="font-medium">1 Click:</strong> You tap Approve—GitHub Issue with patch opens automatically.
-                      </span>
-                    </li>
-                  </ol>
+              <div
+                className="flex flex-col justify-between rounded-3xl bg-raised p-7 ring-1 ring-edge sm:p-8"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(80% 60% at 100% 0%, var(--k-glow-soft), transparent 70%)',
+                }}
+              >
+                <div>
+                  <div className="flex items-baseline justify-between border-b border-line pb-5">
+                    <span className="font-mono text-[12px] text-emerald-400">With Kestrel</span>
+                    <span className="font-serif text-[36px] font-light leading-none tracking-[-0.06em] text-ink">
+                      18 sec
+                    </span>
+                  </div>
+
+                  <div className="mt-6 divide-y divide-line/60 text-[14.5px] leading-[1.55] text-ink">
+                    <div className="flex items-baseline gap-4 py-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-brand">0.2s</span>
+                      <span>Webhook normalized &amp; deduplicated via SHA-256 fingerprint.</span>
+                    </div>
+                    <div className="flex items-baseline gap-4 py-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-brand">1.8s</span>
+                      <span>Stack trace compressed &amp; exact broken file + line isolated.</span>
+                    </div>
+                    <div className="flex items-baseline gap-4 py-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-brand">4.4s</span>
+                      <span>Drop-in patch generated &amp; Discord embed delivered via n8n.</span>
+                    </div>
+                    <div className="flex items-baseline gap-4 pt-3.5">
+                      <span className="w-16 shrink-0 font-mono text-[12px] text-emerald-400">1 click</span>
+                      <span>You tap Approve—GitHub Issue with patch opens automatically.</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
